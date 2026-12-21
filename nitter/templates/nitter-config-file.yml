@@ -21,7 +21,7 @@ data:
     [Cache]
     listMinutes = 240
     rssMinutes = 10
-    redisHost = "nitter-redis-master.nitter.svc.cluster"
+    redisHost = "nitter-redis-master.nitter.svc.me2me"
     redisPort = 6379
     redisPassword = @REDIS_PASSWORD@
     redisConnections = 20
