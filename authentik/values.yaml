@@ -88,7 +88,7 @@ additionalObjects:
     data:
       oauth-sources.yaml: |
         # yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
-        # Google / Microsoft sign-in. Credentials: Vault secrets/authentik/sources/{google,microsoft}
+        # Google / Microsoft sign-in. Credentials: Vault authentik/sources/{google,microsoft}
         # (client_id, client_secret), via ExternalSecret authentik-sources.
         # Redirect URI to register: https://auth.me2me.fr/source/oauth/callback/<slug>/
         # Setup: authentik-deployment/SOCIAL-LOGIN.md
