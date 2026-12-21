@@ -1,7 +1,7 @@
 grafana.ini:
   database:
     type: postgres
-    host: shared-postgres-cluster-rw.cnpg.svc.cluster:5432
+    host: shared-postgres-cluster-rw.cnpg.svc.me2me:5432
     name: grafana
     user: grafana
     password: $__file{/etc/secrets/postgres/password}
