@@ -91,11 +91,25 @@ additionalObjects:
         # Google / Microsoft sign-in. Credentials: Vault secrets/authentik/sources/{google,microsoft}
         # (client_id, client_secret), via ExternalSecret authentik-sources.
         # Redirect URI to register: https://auth.me2me.fr/source/oauth/callback/<slug>/
-        # No enrollment flow: nobody can sign up through a source, only existing users log in.
+        # Setup: authentik-deployment/SOCIAL-LOGIN.md
         version: 1
         metadata:
           name: me2me - oauth sources
         entries:
+          # Sign-up flow for new Google/Microsoft users. Only the flow object lives here, so the
+          # sources can reference it; its stages and its domain policy are in Terraform
+          # (authentik-deployment, enrollment.tf), which looks it up by slug. Until Terraform has
+          # run, the flow has no stages and sign-up fails.
+          - model: authentik_flows.flow
+            id: enrollment
+            identifiers:
+              slug: me2me-source-enrollment
+            attrs:
+              name: me2me sign-up
+              title: Create your me2me account
+              designation: enrollment
+              authentication: require_unauthenticated
+              layout: stacked
           - model: authentik_sources_oauth.oauthsource
             identifiers:
               slug: google
@@ -107,6 +121,7 @@ additionalObjects:
               # Google only returns verified emails: an existing user with the same email is linked
               user_matching_mode: email_link
               authentication_flow: !Find [authentik_flows.flow, [slug, default-source-authentication]]
+              enrollment_flow: !KeyOf enrollment
           - model: authentik_sources_oauth.oauthsource
             identifiers:
               slug: microsoft
@@ -119,3 +134,4 @@ additionalObjects:
               # admin (nOAuth). Users connect their Microsoft account once, from their settings page.
               user_matching_mode: identifier
               authentication_flow: !Find [authentik_flows.flow, [slug, default-source-authentication]]
+              enrollment_flow: !KeyOf enrollment
