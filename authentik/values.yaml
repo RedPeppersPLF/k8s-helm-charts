@@ -5,16 +5,23 @@ authentik:
     user: file:///postgres-creds/username
     password: file:///postgres-creds/password
   secret_key: file:///authentik-creds/secretKey
-server:
-  resources:
-    limits:
-      cpu: 200m
-      memory: 2048Mi
-    requests:
-      cpu: 100m
-      memory: 1536Mi
-  service:
-    type: NodePort
+
+# Shared by the server and the worker (chart concatenates global.* with server.*/worker.*)
+global:
+  # The bootstrap blueprint reads these with a plain getenv: file:// is not resolved, so they
+  # must be real env vars. Only used on the very first start (creates akadmin + its API token,
+  # the token Terraform uses). Changing them afterwards has no effect.
+  env:
+    - name: AUTHENTIK_BOOTSTRAP_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: authentik-bootstrap
+          key: password
+    - name: AUTHENTIK_BOOTSTRAP_TOKEN
+      valueFrom:
+        secretKeyRef:
+          name: authentik-bootstrap
+          key: token
   volumes:
     - name: postgres-creds
       secret:
@@ -29,25 +36,26 @@ server:
     - name: authentik-creds
       mountPath: /authentik-creds
       readOnly: true
+
+server:
+  # Startup (migrations, Python workers) is CPU-bound: a low CPU limit makes probes fail
+  resources:
+    limits:
+      cpu: "1"
+      memory: 1536Mi
+    requests:
+      cpu: 100m
+      memory: 768Mi
+  service:
+    type: NodePort
+    # Chart default; hardcode once deployed and route halb to it
+    # nodePortHttp: 30080
+
 worker:
   resources:
     limits:
-      cpu: 200m
-      memory: 2048Mi
+      cpu: "1"
+      memory: 1536Mi
     requests:
       cpu: 100m
-      memory: 1536Mi
-  volumes:
-    - name: postgres-creds
-      secret:
-        secretName: authentik-postgres-credentials
-    - name: authentik-creds
-      secret:
-        secretName: authentik-secret-key
-  volumeMounts:
-    - name: postgres-creds
-      mountPath: /postgres-creds
-      readOnly: true
-    - name: authentik-creds
-      mountPath: /authentik-creds
-      readOnly: true
+      memory: 768Mi
