@@ -5,16 +5,27 @@ authentik:
     user: file:///postgres-creds/username
     password: file:///postgres-creds/password
   secret_key: file:///authentik-creds/secretKey
-server:
-  resources:
-    limits:
-      cpu: 200m
-      memory: 2048Mi
-    requests:
-      cpu: 100m
-      memory: 1536Mi
-  service:
-    type: NodePort
+
+# Shared by the server and the worker (chart concatenates global.* with server.*/worker.*)
+global:
+  # The bootstrap blueprint reads these with a plain getenv: file:// is not resolved, so they
+  # must be real env vars. Only used on the very first start (creates akadmin + its API token,
+  # the token Terraform uses). Changing them afterwards has no effect.
+  env:
+    - name: AUTHENTIK_BOOTSTRAP_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: authentik-bootstrap
+          key: password
+    - name: AUTHENTIK_BOOTSTRAP_TOKEN
+      valueFrom:
+        secretKeyRef:
+          name: authentik-bootstrap
+          key: token
+    # Built-in brand created non-default at first start: the me2me brand (authentik-deployment,
+    # brand.tf) is the default, and only one brand may be. Ignored once the built-in brand exists.
+    - name: AUTHENTIK_DEFAULT_BRAND_ENABLED
+      value: "false"
   volumes:
     - name: postgres-creds
       secret:
@@ -29,25 +40,98 @@ server:
     - name: authentik-creds
       mountPath: /authentik-creds
       readOnly: true
+
+server:
+  # Startup (migrations, Python workers) is CPU-bound: a low CPU limit makes probes fail
+  resources:
+    limits:
+      cpu: "1"
+      memory: 1536Mi
+    requests:
+      cpu: 100m
+      memory: 768Mi
+  service:
+    type: NodePort
+    # Chart default; hardcode once deployed and route halb to it
+    # nodePortHttp: 30080
+
 worker:
   resources:
     limits:
-      cpu: 200m
-      memory: 2048Mi
+      cpu: "1"
+      memory: 1536Mi
     requests:
       cpu: 100m
-      memory: 1536Mi
+      memory: 768Mi
+  # Read by blueprints (they run on the worker only). Not optional: the worker waits for ESO
+  # rather than applying a blueprint without its secrets.
   volumes:
-    - name: postgres-creds
+    - name: source-creds
       secret:
-        secretName: authentik-postgres-credentials
-    - name: authentik-creds
-      secret:
-        secretName: authentik-secret-key
+        secretName: authentik-sources
   volumeMounts:
-    - name: postgres-creds
-      mountPath: /postgres-creds
+    - name: source-creds
+      mountPath: /source-creds
       readOnly: true
-    - name: authentik-creds
-      mountPath: /authentik-creds
-      readOnly: true
+
+# Objects holding secrets live here, not in Terraform (whose state would store them).
+# additionalObjects goes through Helm's tpl: no {{ }} in blueprints.
+blueprints:
+  configMaps:
+    - authentik-blueprints
+
+additionalObjects:
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: authentik-blueprints
+    data:
+      oauth-sources.yaml: |
+        # yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+        # Google / Microsoft sign-in. Credentials: Vault authentik/sources/{google,microsoft}
+        # (client_id, client_secret), via ExternalSecret authentik-sources.
+        # Redirect URI to register: https://auth.me2me.fr/source/oauth/callback/<slug>/
+        # Setup: authentik-deployment/SOCIAL-LOGIN.md
+        version: 1
+        metadata:
+          name: me2me - oauth sources
+        entries:
+          # Sign-up flow for new Google/Microsoft users. Only the flow object lives here, so the
+          # sources can reference it; its stages and its domain policy are in Terraform
+          # (authentik-deployment, enrollment.tf), which looks it up by slug. Until Terraform has
+          # run, the flow has no stages and sign-up fails.
+          - model: authentik_flows.flow
+            id: enrollment
+            identifiers:
+              slug: me2me-source-enrollment
+            attrs:
+              name: me2me sign-up
+              title: Create your me2me account
+              designation: enrollment
+              authentication: require_unauthenticated
+              layout: stacked
+          - model: authentik_sources_oauth.oauthsource
+            identifiers:
+              slug: google
+            attrs:
+              name: Google
+              provider_type: google
+              consumer_key: !File /source-creds/google-client-id
+              consumer_secret: !File /source-creds/google-client-secret
+              # Google only returns verified emails: an existing user with the same email is linked
+              user_matching_mode: email_link
+              authentication_flow: !Find [authentik_flows.flow, [slug, default-source-authentication]]
+              enrollment_flow: !KeyOf enrollment
+          - model: authentik_sources_oauth.oauthsource
+            identifiers:
+              slug: microsoft
+            attrs:
+              name: Microsoft
+              provider_type: entraid
+              consumer_key: !File /source-creds/microsoft-client-id
+              consumer_secret: !File /source-creds/microsoft-client-secret
+              # Never link by email: Entra ID's mail/otherMails are unverified and set by any tenant
+              # admin (nOAuth). Users connect their Microsoft account once, from their settings page.
+              user_matching_mode: identifier
+              authentication_flow: !Find [authentik_flows.flow, [slug, default-source-authentication]]
+              enrollment_flow: !KeyOf enrollment
