@@ -22,6 +22,10 @@ global:
         secretKeyRef:
           name: authentik-bootstrap
           key: token
+    # Built-in brand created non-default at first start: the me2me brand (authentik-deployment,
+    # brand.tf) is the default, and only one brand may be. Ignored once the built-in brand exists.
+    - name: AUTHENTIK_DEFAULT_BRAND_ENABLED
+      value: "false"
   volumes:
     - name: postgres-creds
       secret:
@@ -59,3 +63,59 @@ worker:
     requests:
       cpu: 100m
       memory: 768Mi
+  # Read by blueprints (they run on the worker only). Not optional: the worker waits for ESO
+  # rather than applying a blueprint without its secrets.
+  volumes:
+    - name: source-creds
+      secret:
+        secretName: authentik-sources
+  volumeMounts:
+    - name: source-creds
+      mountPath: /source-creds
+      readOnly: true
+
+# Objects holding secrets live here, not in Terraform (whose state would store them).
+# additionalObjects goes through Helm's tpl: no {{ }} in blueprints.
+blueprints:
+  configMaps:
+    - authentik-blueprints
+
+additionalObjects:
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: authentik-blueprints
+    data:
+      oauth-sources.yaml: |
+        # yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+        # Google / Microsoft sign-in. Credentials: Vault secrets/authentik/sources/{google,microsoft}
+        # (client_id, client_secret), via ExternalSecret authentik-sources.
+        # Redirect URI to register: https://auth.me2me.fr/source/oauth/callback/<slug>/
+        # No enrollment flow: nobody can sign up through a source, only existing users log in.
+        version: 1
+        metadata:
+          name: me2me - oauth sources
+        entries:
+          - model: authentik_sources_oauth.oauthsource
+            identifiers:
+              slug: google
+            attrs:
+              name: Google
+              provider_type: google
+              consumer_key: !File /source-creds/google-client-id
+              consumer_secret: !File /source-creds/google-client-secret
+              # Google only returns verified emails: an existing user with the same email is linked
+              user_matching_mode: email_link
+              authentication_flow: !Find [authentik_flows.flow, [slug, default-source-authentication]]
+          - model: authentik_sources_oauth.oauthsource
+            identifiers:
+              slug: microsoft
+            attrs:
+              name: Microsoft
+              provider_type: entraid
+              consumer_key: !File /source-creds/microsoft-client-id
+              consumer_secret: !File /source-creds/microsoft-client-secret
+              # Never link by email: Entra ID's mail/otherMails are unverified and set by any tenant
+              # admin (nOAuth). Users connect their Microsoft account once, from their settings page.
+              user_matching_mode: identifier
+              authentication_flow: !Find [authentik_flows.flow, [slug, default-source-authentication]]
