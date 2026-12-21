@@ -5,6 +5,12 @@ authentik:
     user: file:///postgres-creds/username
     password: file:///postgres-creds/password
   secret_key: file:///authentik-creds/secretKey
+  web:
+    # Required since 2026.x once the instance is set up (bootstrap env vars skip the setup
+    # wizard that would ask for it): without it the server refuses to start
+    # (ImproperlyConfigured: No base URL is configured). Copied into the system settings
+    # at startup while those have none.
+    base_url: https://auth.me2me.fr
 
 # Shared by the server and the worker (chart concatenates global.* with server.*/worker.*)
 global:
