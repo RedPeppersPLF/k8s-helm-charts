@@ -27,7 +27,7 @@ config:
   # commands (TODO: confirm once the mcp-proxy implementation is known), and the address people
   # email to request access (empty: "tell the person who sent you this link").
   mcpPath: /mcp
-  contactEmail: ""
+  contactEmail: letp-web@outlook.fr
 
 service:
   type: NodePort
