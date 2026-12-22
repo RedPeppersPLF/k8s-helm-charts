@@ -142,3 +142,70 @@ additionalObjects:
               user_matching_mode: identifier
               authentication_flow: !Find [authentik_flows.flow, [slug, default-source-authentication]]
               enrollment_flow: !KeyOf enrollment
+      oauth2-mcp.yaml: |
+        # yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+        # MCP server (mcp.me2me.fr): the mcp-proxy on the GPU worker, behind halb's forwardAuth to
+        # mcp-auth (k8s-helm-charts/mcp-auth), which checks tokens issued by this provider.
+        # Public client (PKCE, no secret): MCP clients are given client_id "mcp" by hand, because
+        # authentik's DCR needs a token and creates one provider per client. Nothing secret here,
+        # so no Vault entry (authentik generates an unused client_secret).
+        version: 1
+        metadata:
+          name: oauth2 - mcp
+        entries:
+          - model: authentik_providers_oauth2.oauth2provider
+            id: provider
+            identifiers:
+              name: mcp
+            attrs:
+              client_type: public
+              client_id: mcp
+              # Terraform's consent flow: until it exists the blueprint fails (retried hourly)
+              authorization_flow: !Find [authentik_flows.flow, [slug, me2me-authorization]]
+              invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+              # Asymmetric key: mcp-auth verifies tokens with the provider's JWKS
+              signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+              # Per-provider issuer https://auth.me2me.fr/application/o/mcp/ (mcp-auth ISSUER)
+              issuer_mode: per_provider
+              # Short access tokens: removing someone from app-mcp applies within 10 min (mcp-auth
+              # checks the groups claim)
+              access_token_validity: minutes=10
+              refresh_token_validity: days=30
+              redirect_uris:
+                # Local apps (Claude Code, Codex CLI/desktop) receive the code on a loopback port
+                # (RFC 8252); PKCE keeps another local process from using it
+                - matching_mode: regex
+                  url: ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$
+                # claude.ai / Claude Desktop connectors
+                - matching_mode: strict
+                  url: https://claude.ai/api/mcp/auth_callback
+                # ChatGPT connectors (check the URL shown when adding the server in ChatGPT)
+                - matching_mode: strict
+                  url: https://chatgpt.com/connector_platform_oauth_redirect
+              property_mappings:
+                - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+                - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+                # profile carries the groups claim mcp-auth checks
+                - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+                # refresh tokens: clients stay logged in for refresh_token_validity
+                - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-offline_access]]
+          - model: authentik_core.application
+            id: application
+            identifiers:
+              slug: mcp
+            attrs:
+              name: MCP
+              provider: !KeyOf provider
+              meta_launch_url: blank://blank
+          # Access = membership of app-mcp. An application without any binding is open to every
+          # logged-in user, sign-ups included: never ship one without this.
+          - model: authentik_core.group
+            id: access
+            identifiers:
+              name: app-mcp
+          - model: authentik_policies.policybinding
+            identifiers:
+              target: !KeyOf application
+              order: 0
+            attrs:
+              group: !KeyOf access
