@@ -1,5 +1,5 @@
 # halb (traefik-dyn.yml) calls http://<node>:30090/verify for every request to mcp.me2me.fr
-# (forwardAuth) and routes /.well-known/oauth-protected-resource here. See RedPeppersNest/mcp-auth.
+# (forwardAuth) and routes /.well-known/oauth-protected-resource, /docs and browsers opening / here. See RedPeppersNest/mcp-auth.
 replicaCount: 2
 
 image:
@@ -23,6 +23,11 @@ config:
   # next access token (10 min) whatever authentik does on refresh
   requiredGroup: app-mcp
   scopes: openid profile email offline_access
+  # Public setup page (https://mcp.me2me.fr/docs): the endpoint path of the mcp-proxy shown in the
+  # commands (TODO: confirm once the mcp-proxy implementation is known), and the address people
+  # email to request access (empty: "tell the person who sent you this link").
+  mcpPath: /mcp
+  contactEmail: ""
 
 service:
   type: NodePort
