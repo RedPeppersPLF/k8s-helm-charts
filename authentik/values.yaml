@@ -58,8 +58,9 @@ server:
       memory: 768Mi
   service:
     type: NodePort
-    # Chart default; hardcode once deployed and route halb to it
-    # nodePortHttp: 30080
+    # Pinned: halb (traefik-dyn.yml, service "authentik") routes auth.me2me.fr to <node>:30080
+    nodePortHttp: 30080
+    nodePortHttps: 30443
 
 worker:
   resources:
