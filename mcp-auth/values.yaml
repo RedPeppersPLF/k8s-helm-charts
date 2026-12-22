@@ -1,0 +1,39 @@
+# halb (traefik-dyn.yml) calls http://<node>:30090/verify for every request to mcp.me2me.fr
+# (forwardAuth) and routes /.well-known/oauth-protected-resource here. See RedPeppersNest/mcp-auth.
+replicaCount: 2
+
+image:
+  repository: ghcr.io/redpeppersnest/mcp-auth
+  pullPolicy: IfNotPresent
+  # defaults to the chart's appVersion
+  tag: ""
+
+imagePullSecrets:
+  - name: ghcr-creds
+
+config:
+  publicUrl: https://mcp.me2me.fr
+  # authentik provider "mcp" (blueprint oauth2-mcp.yaml in authentik/values.yaml). Per-provider
+  # issuer: tokens carry this public URL even when the keys are fetched in-cluster.
+  issuer: https://auth.me2me.fr/application/o/mcp/
+  jwksUrl: http://authentik-server.authentik.svc.me2me/application/o/mcp/jwks/
+  # authentik sets aud to the OAuth client_id
+  audiences: mcp
+  # Also enforced by authentik (application binding); checked here so a removal applies at the
+  # next access token (10 min) whatever authentik does on refresh
+  requiredGroup: app-mcp
+  scopes: openid profile email offline_access
+
+service:
+  type: NodePort
+  port: 8080
+  # Pinned: halb's forwardAuth address and mcp-metadata service point to <node>:30090
+  nodePort: 30090
+
+resources:
+  limits:
+    cpu: 200m
+    memory: 128Mi
+  requests:
+    cpu: 20m
+    memory: 48Mi
