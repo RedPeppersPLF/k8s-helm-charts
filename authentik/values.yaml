@@ -5,6 +5,18 @@ authentik:
     user: file:///postgres-creds/username
     password: file:///postgres-creds/password
   secret_key: file:///authentik-creds/secretKey
+  # Sign-up confirmation emails (authentik-deployment, email-signup.tf): Azure Communication
+  # Services SMTP relay. Credentials from Vault authentik/smtp (ExternalSecret authentik-smtp):
+  # the Secret must exist before pods start, so write it to Vault before syncing this.
+  email:
+    host: smtp.azurecomm.net
+    port: 587
+    use_tls: true
+    use_ssl: false
+    timeout: 15
+    from: "me2me <noreply@me2me.fr>"
+    username: file:///smtp-creds/username
+    password: file:///smtp-creds/password
   web:
     # Required since 2026.x once the instance is set up (bootstrap env vars skip the setup
     # wizard that would ask for it): without it the server refuses to start
@@ -39,12 +51,18 @@ global:
     - name: authentik-creds
       secret:
         secretName: authentik-secret-key
+    - name: smtp-creds
+      secret:
+        secretName: authentik-smtp
   volumeMounts:
     - name: postgres-creds
       mountPath: /postgres-creds
       readOnly: true
     - name: authentik-creds
       mountPath: /authentik-creds
+      readOnly: true
+    - name: smtp-creds
+      mountPath: /smtp-creds
       readOnly: true
 
 server:
