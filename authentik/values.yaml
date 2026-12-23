@@ -5,11 +5,12 @@ authentik:
     user: file:///postgres-creds/username
     password: file:///postgres-creds/password
   secret_key: file:///authentik-creds/secretKey
-  # Sign-up confirmation emails (authentik-deployment, email-signup.tf): Azure Communication
-  # Services SMTP relay. Credentials from Vault authentik/smtp (ExternalSecret authentik-smtp):
-  # the Secret must exist before pods start, so write it to Vault before syncing this.
+  # Sign-up confirmation emails (authentik-deployment, EMAIL-SIGNUP.md): Brevo SMTP relay, free
+  # plan with no payment method (300 emails a day, cannot be billed). Credentials from Vault
+  # authentik/smtp (ExternalSecret authentik-smtp): the Secret must exist before pods start, so
+  # write it to Vault before syncing this.
   email:
-    host: smtp.azurecomm.net
+    host: smtp-relay.brevo.com
     port: 587
     use_tls: true
     use_ssl: false
@@ -94,9 +95,15 @@ worker:
     - name: source-creds
       secret:
         secretName: authentik-sources
+    - name: turnstile-creds
+      secret:
+        secretName: authentik-turnstile
   volumeMounts:
     - name: source-creds
       mountPath: /source-creds
+      readOnly: true
+    - name: turnstile-creds
+      mountPath: /turnstile-creds
       readOnly: true
 
 # Objects holding secrets live here, not in Terraform (whose state would store them).
@@ -230,3 +237,22 @@ additionalObjects:
               order: 0
             attrs:
               group: !KeyOf access
+      signup-captcha.yaml: |
+        # yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+        # Captcha of the email sign-up (authentik-deployment, email-signup.tf binds it by name):
+        # Cloudflare Turnstile, keys from Vault authentik/turnstile (ExternalSecret
+        # authentik-turnstile). Here and not in Terraform: the secret key would land in its state.
+        version: 1
+        metadata:
+          name: me2me - signup captcha
+        entries:
+          - model: authentik_stages_captcha.captchastage
+            identifiers:
+              name: me2me-signup-captcha
+            attrs:
+              public_key: !File /turnstile-creds/site_key
+              private_key: !File /turnstile-creds/secret_key
+              js_url: https://challenges.cloudflare.com/turnstile/v0/api.js
+              api_url: https://challenges.cloudflare.com/turnstile/v0/siteverify
+              # Managed widget: a checkbox only when Cloudflare is unsure
+              interactive: true
