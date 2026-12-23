@@ -55,6 +55,9 @@ global:
     - name: smtp-creds
       secret:
         secretName: authentik-smtp
+    - name: email-templates
+      configMap:
+        name: authentik-email-templates
   volumeMounts:
     - name: postgres-creds
       mountPath: /postgres-creds
@@ -64,6 +67,10 @@ global:
       readOnly: true
     - name: smtp-creds
       mountPath: /smtp-creds
+      readOnly: true
+    # email.template_dir is /templates: these show up as "me2me/..."
+    - name: email-templates
+      mountPath: /templates/me2me
       readOnly: true
 
 server:
@@ -256,3 +263,98 @@ additionalObjects:
               api_url: https://challenges.cloudflare.com/turnstile/v0/siteverify
               # Managed widget: a checkbox only when Cloudflare is unsure
               interactive: true
+  # Email templates (authentik email stages pick them as "me2me/<file>.html"; the .txt twin is the
+  # plain-text part). Mounted on server and worker: the server renders, the worker sends.
+  # Goes through Helm's tpl like the blueprints: no double braces, {% firstof x %} prints x.
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: authentik-email-templates
+    data:
+      account_confirmation.html: |
+        {% comment %}
+        me2me sign-up confirmation (authentik email stage, template "me2me/account_confirmation.html").
+        Rendered by Django; shipped through Helm's tpl, so no double braces: {% firstof x %} prints x.
+        Email-safe on purpose: tables, inline styles, no images (no tracking pixel, no attachment),
+        system fonts. Colors: brand 500 #e0322f for accents, 600 #b71a1c behind white text (6:1).
+        The link lifetime (30 minutes) matches token_expiry in authentik-deployment email-signup.tf.
+        {% endcomment %}<!DOCTYPE html>
+        <html lang="en">
+        <head>
+        <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="color-scheme" content="light">
+        <meta name="supported-color-schemes" content="light">
+        <title>Confirm your email</title>
+        </head>
+        <body style="margin:0; padding:0; background-color:#f7f1f0;">
+        <div style="display:none; max-height:0; overflow:hidden; opacity:0; color:#f7f1f0;">Confirm your address to finish creating your me2me account. Confirmez votre adresse pour terminer votre inscription.</div>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f7f1f0;">
+          <tr>
+            <td align="center" style="padding:32px 16px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
+                <tr>
+                  <td style="padding:0 4px 16px 4px; font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:22px; font-weight:700; color:#260705; letter-spacing:-0.3px;">
+                    me2me<span style="color:#e0322f;">.</span>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="background-color:#ffffff; border:1px solid #f0dcd9; border-top:4px solid #e0322f; border-radius:12px; padding:32px 32px 28px 32px; font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color:#260705;">
+                    <h1 style="margin:0 0 16px 0; font-size:24px; line-height:1.3; font-weight:700; color:#170403;">Confirm your email</h1>
+                    <p style="margin:0 0 16px 0; font-size:15px; line-height:1.6;">Hi {% firstof user.username %},</p>
+                    <p style="margin:0 0 24px 0; font-size:15px; line-height:1.6;">Someone (hopefully you) created a me2me account with this address. Confirm it to finish signing up. The button works for <strong>30 minutes</strong>.</p>
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px 0;">
+                      <tr>
+                        <td align="center" bgcolor="#b71a1c" style="border-radius:8px; background-color:#b71a1c;">
+                          <a href="{% firstof url %}" target="_blank" rel="noopener noreferrer" style="display:inline-block; padding:13px 28px; font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:15px; font-weight:700; line-height:1.2; color:#ffffff; text-decoration:none; border-radius:8px;">Confirm my email</a>
+                        </td>
+                      </tr>
+                    </table>
+                    <p style="margin:0 0 8px 0; font-size:14px; line-height:1.6; color:#5b3a37;"><strong style="color:#260705;">What happens next:</strong> your account then waits for approval. You can sign in already; the apps appear once it is approved.</p>
+                    <p style="margin:0; font-size:13px; line-height:1.6; color:#5b3a37;">Button not working? Copy this link into your browser:<br><a href="{% firstof url %}" target="_blank" rel="noopener noreferrer" style="color:#b71a1c; word-break:break-all;">{% firstof url %}</a></p>
+                    <hr style="border:0; border-top:1px solid #f0dcd9; margin:28px 0 24px 0;">
+                    <div lang="fr">
+                      <h2 style="margin:0 0 12px 0; font-size:18px; line-height:1.3; font-weight:700; color:#170403;">Confirmez votre adresse</h2>
+                      <p style="margin:0 0 12px 0; font-size:14px; line-height:1.6;">Bonjour {% firstof user.username %}, un compte me2me a été créé avec cette adresse. Cliquez sur <strong>Confirm my email</strong> ci-dessus pour terminer l’inscription (lien valable 30&nbsp;minutes). Votre compte attendra ensuite d’être approuvé.</p>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:20px 8px 0 8px; font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:12px; line-height:1.6; color:#7a5c59; text-align:center;">
+                    Not you? Ignore this email: the account stays inactive.<br>
+                    Ce n’est pas vous&nbsp;? Ignorez cet e-mail&nbsp;: le compte reste inactif.<br>
+                    <span style="color:#7a5c59;">me2me · auth.me2me.fr · automatic message, replies are not read</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+        </body>
+        </html>
+      account_confirmation.txt: |
+        {% autoescape off %}Hi {% firstof user.username %},
+
+        Someone (hopefully you) created a me2me account with this address.
+        Confirm it to finish signing up (the link works for 30 minutes):
+
+        {% firstof url %}
+
+        What happens next: your account then waits for approval. You can sign in
+        already; the apps appear once it is approved.
+
+        Not you? Ignore this email: the account stays inactive.
+
+        ---
+
+        Bonjour {% firstof user.username %},
+
+        Un compte me2me a été créé avec cette adresse. Ouvrez le lien ci-dessus
+        pour terminer l'inscription (valable 30 minutes). Votre compte attendra
+        ensuite d'être approuvé.
+
+        Ce n'est pas vous ? Ignorez cet e-mail : le compte reste inactif.
+
+        -- 
+        me2me · auth.me2me.fr · automatic message, replies are not read
+        {% endautoescape %}
