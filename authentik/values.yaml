@@ -231,7 +231,10 @@ additionalObjects:
             attrs:
               name: MCP
               provider: !KeyOf provider
-              meta_launch_url: blank://blank
+              # A real tile: an approved user with no visible app gets the "Waiting for approval"
+              # dashboard (authentik-deployment custom.css), and blank://blank hides the tile
+              meta_launch_url: https://mcp.me2me.fr/docs
+              meta_description: Set up the me2me MCP server in your AI client
           # Access = membership of app-mcp. An application without any binding is open to every
           # logged-in user, sign-ups included: never ship one without this.
           - model: authentik_core.group
