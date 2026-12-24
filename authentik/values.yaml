@@ -192,6 +192,10 @@ additionalObjects:
             attrs:
               client_type: public
               client_id: mcp
+              # An allowlist since 2026.x, empty by default in blueprints (the admin form pre-fills
+              # it): empty refuses every authorization with invalid_request. refresh_token for the
+              # 30-day refresh tokens below.
+              grant_types: [authorization_code, refresh_token]
               # Terraform's consent flow: until it exists the blueprint fails (retried hourly)
               authorization_flow: !Find [authentik_flows.flow, [slug, me2me-authorization]]
               invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
