@@ -251,6 +251,13 @@ additionalObjects:
               order: 0
             attrs:
               group: !KeyOf access
+          # Not an access group: bound to no application on purpose. It only shows up in the
+          # token's groups claim, where the MCP gateway gives its members a different Blender
+          # (agentgateway rules). Members are added by hand in the admin interface, owner only;
+          # the approve page (authentik-deployment approve.tf) never offers it.
+          - model: authentik_core.group
+            identifiers:
+              name: app-mcp-bannermen
       signup-captcha.yaml: |
         # yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
         # Captcha of the email sign-up (authentik-deployment, email-signup.tf binds it by name):
