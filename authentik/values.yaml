@@ -192,6 +192,10 @@ additionalObjects:
             attrs:
               client_type: public
               client_id: mcp
+              # An allowlist since 2026.x, empty by default in blueprints (the admin form pre-fills
+              # it): empty refuses every authorization with invalid_request. refresh_token for the
+              # 30-day refresh tokens below.
+              grant_types: [authorization_code, refresh_token]
               # Terraform's consent flow: until it exists the blueprint fails (retried hourly)
               authorization_flow: !Find [authentik_flows.flow, [slug, me2me-authorization]]
               invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
@@ -231,7 +235,10 @@ additionalObjects:
             attrs:
               name: MCP
               provider: !KeyOf provider
-              meta_launch_url: blank://blank
+              # A real tile: an approved user with no visible app gets the "Waiting for approval"
+              # dashboard (authentik-deployment custom.css), and blank://blank hides the tile
+              meta_launch_url: https://mcp.me2me.fr/docs
+              meta_description: Set up the me2me MCP server in your AI client
           # Access = membership of app-mcp. An application without any binding is open to every
           # logged-in user, sign-ups included: never ship one without this.
           - model: authentik_core.group
@@ -244,6 +251,13 @@ additionalObjects:
               order: 0
             attrs:
               group: !KeyOf access
+          # Not an access group: bound to no application on purpose. It only shows up in the
+          # token's groups claim, where the MCP gateway gives its members a different Blender
+          # (agentgateway rules). Members are added by hand in the admin interface, owner only;
+          # the approve page (authentik-deployment approve.tf) never offers it.
+          - model: authentik_core.group
+            identifiers:
+              name: app-mcp-bannermen
       signup-captcha.yaml: |
         # yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
         # Captcha of the email sign-up (authentik-deployment, email-signup.tf binds it by name):
@@ -354,6 +368,91 @@ additionalObjects:
         ensuite d'être approuvé.
 
         Ce n'est pas vous ? Ignorez cet e-mail : le compte reste inactif.
+
+        -- 
+        me2me · auth.me2me.fr · automatic message, replies are not read
+        {% endautoescape %}
+      account_approved.html: |
+        {% comment %}
+        me2me "account approved" email (sent by the approve flow, authentik-deployment approve.tf).
+        Context: user, apps (list of {name, url}). Same rules as account_confirmation.html: no double
+        braces (Helm tpl), {% firstof x %} prints x; email-safe, no images.
+        {% endcomment %}<!DOCTYPE html>
+        <html lang="en">
+        <head>
+        <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="color-scheme" content="light">
+        <meta name="supported-color-schemes" content="light">
+        <title>Your me2me account is approved</title>
+        </head>
+        <body style="margin:0; padding:0; background-color:#f7f1f0;">
+        <div style="display:none; max-height:0; overflow:hidden; opacity:0; color:#f7f1f0;">Your me2me account is approved. Votre compte me2me est validé.</div>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f7f1f0;">
+          <tr>
+            <td align="center" style="padding:32px 16px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
+                <tr>
+                  <td style="padding:0 4px 16px 4px; font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:22px; font-weight:700; color:#260705; letter-spacing:-0.3px;">
+                    me2me<span style="color:#e0322f;">.</span>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="background-color:#ffffff; border:1px solid #f0dcd9; border-top:4px solid #e0322f; border-radius:12px; padding:32px 32px 28px 32px; font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color:#260705;">
+                    <h1 style="margin:0 0 16px 0; font-size:24px; line-height:1.3; font-weight:700; color:#170403;">You’re in</h1>
+                    <p style="margin:0 0 16px 0; font-size:15px; line-height:1.6;">Hi {% firstof user.username %},</p>
+                    <p style="margin:0 0 20px 0; font-size:15px; line-height:1.6;">Your me2me account is approved. You now have access to:</p>
+                    {% for app in apps %}
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px 0; border:1px solid #f0dcd9; border-radius:8px;">
+                      <tr>
+                        <td style="padding:14px 16px; font-size:15px; font-weight:700; color:#170403;">{% firstof app.name %}</td>
+                        <td align="right" style="padding:10px 12px;">
+                          <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                            <tr>
+                              <td bgcolor="#b71a1c" style="border-radius:6px; background-color:#b71a1c;">
+                                <a href="{% firstof app.url %}" target="_blank" rel="noopener noreferrer" style="display:inline-block; padding:9px 16px; font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:14px; font-weight:700; color:#ffffff; text-decoration:none; border-radius:6px;">Get started</a>
+                              </td>
+                            </tr>
+                          </table>
+                        </td>
+                      </tr>
+                    </table>
+                    {% endfor %}
+                    <p style="margin:8px 0 0 0; font-size:14px; line-height:1.6; color:#5b3a37;">Sign in with the same account as before. Your apps are also listed on <a href="https://auth.me2me.fr/if/user/" target="_blank" rel="noopener noreferrer" style="color:#b71a1c;">auth.me2me.fr</a>.</p>
+                    <hr style="border:0; border-top:1px solid #f0dcd9; margin:28px 0 24px 0;">
+                    <div lang="fr">
+                      <h2 style="margin:0 0 12px 0; font-size:18px; line-height:1.3; font-weight:700; color:#170403;">Votre compte est validé</h2>
+                      <p style="margin:0; font-size:14px; line-height:1.6;">Bonjour {% firstof user.username %}, votre compte me2me est validé et vous avez maintenant accès {% if apps|length > 1 %}aux applications ci-dessus{% else %}à l’application ci-dessus{% endif %}. Connectez-vous avec le même compte qu’à l’inscription&nbsp;; vos applications sont aussi sur auth.me2me.fr.</p>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:20px 8px 0 8px; font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:12px; line-height:1.6; color:#7a5c59; text-align:center;">
+                    me2me · auth.me2me.fr · automatic message, replies are not read
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+        </body>
+        </html>
+      account_approved.txt: |
+        {% autoescape off %}Hi {% firstof user.username %},
+
+        Your me2me account is approved. You now have access to:
+        {% for app in apps %}
+        - {% firstof app.name %}: {% firstof app.url %}{% endfor %}
+
+        Sign in with the same account as before. Your apps are also listed on
+        https://auth.me2me.fr/if/user/
+
+        ---
+
+        Bonjour {% firstof user.username %},
+
+        Votre compte me2me est validé : vous avez maintenant accès aux applications
+        ci-dessus. Connectez-vous avec le même compte qu'à l'inscription.
 
         -- 
         me2me · auth.me2me.fr · automatic message, replies are not read
