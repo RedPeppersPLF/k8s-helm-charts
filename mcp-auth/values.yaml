@@ -1,5 +1,6 @@
-# halb (traefik-dyn.yml) calls http://<node>:30090/verify for every request to mcp.me2me.fr
-# (forwardAuth) and routes /.well-known/oauth-protected-resource, /docs and browsers opening / here. See RedPeppersNest/mcp-auth.
+# The public setup page of mcp.me2me.fr: halb (traefik-dyn.yml) routes here every path that is
+# not the MCP gateway's (/mcp, /.well-known/oauth-*). Tokens are checked by the gateway
+# (agentgateway on the GPU worker), not here. See RedPeppersNest/mcp-auth.
 replicaCount: 2
 
 image:
@@ -12,27 +13,21 @@ imagePullSecrets:
   - name: ghcr-creds
 
 config:
+  # All shown on the page (https://mcp.me2me.fr/docs)
   publicUrl: https://mcp.me2me.fr
-  # authentik provider "mcp" (blueprint oauth2-mcp.yaml in authentik/values.yaml). Per-provider
-  # issuer: tokens carry this public URL even when the keys are fetched in-cluster.
+  # authentik provider "mcp" (blueprint oauth2-mcp.yaml in authentik/values.yaml): the page links
+  # to this authentik's user interface
   issuer: https://auth.me2me.fr/application/o/mcp/
-  jwksUrl: http://authentik-server.authentik.svc.me2me/application/o/mcp/jwks/
-  # authentik sets aud to the OAuth client_id
-  audiences: mcp
-  # Also enforced by authentik (application binding); checked here so a removal applies at the
-  # next access token (10 min) whatever authentik does on refresh
-  requiredGroup: app-mcp
-  scopes: openid profile email offline_access
-  # Public setup page (https://mcp.me2me.fr/docs): the endpoint path of the mcp-proxy shown in the
-  # commands (TODO: confirm once the mcp-proxy implementation is known), and the address people
-  # email to request access (empty: "tell the person who sent you this link").
+  clientId: mcp
+  # The gateway's MCP endpoint
   mcpPath: /mcp
+  # The address people email to request access (empty: "tell the person who sent you this link")
   contactEmail: letp-web@outlook.fr
 
 service:
   type: NodePort
   port: 8080
-  # Pinned: halb's forwardAuth address and mcp-metadata service point to <node>:30090
+  # Pinned: halb's mcp-auth service points to <node>:30090
   nodePort: 30090
 
 resources:

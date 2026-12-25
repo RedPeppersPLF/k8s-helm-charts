@@ -1,7 +1,7 @@
 apiVersion: v2
 name: mcp-auth
-description: forwardAuth verifier putting authentik SSO in front of the mcp-proxy (mcp.me2me.fr)
+description: Public setup page of the me2me MCP server (mcp.me2me.fr/docs)
 type: application
-version: 0.1.4
+version: 0.2.0
 # Image tag: ghcr.io/redpeppersnest/mcp-auth (repo RedPeppersNest/mcp-auth)
-appVersion: "v0.2.3"
+appVersion: "v0.3.0"
