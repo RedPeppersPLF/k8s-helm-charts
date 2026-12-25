@@ -53,14 +53,8 @@ spec:
               value: {{ .Values.config.publicUrl | quote }}
             - name: ISSUER
               value: {{ .Values.config.issuer | quote }}
-            - name: JWKS_URL
-              value: {{ .Values.config.jwksUrl | quote }}
-            - name: AUDIENCES
-              value: {{ .Values.config.audiences | quote }}
-            - name: REQUIRED_GROUP
-              value: {{ .Values.config.requiredGroup | quote }}
-            - name: SCOPES
-              value: {{ .Values.config.scopes | quote }}
+            - name: CLIENT_ID
+              value: {{ .Values.config.clientId | quote }}
             - name: MCP_PATH
               value: {{ .Values.config.mcpPath | quote }}
             - name: CONTACT_EMAIL
